@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Host: Record Question</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background: #f0f2f5; }
+        video { width: 100%; max-width: 500px; background: #000; border-radius: 10px; }
+        .controls { margin: 20px; }
+        button { padding: 12px 24px; font-size: 16px; cursor: pointer; border-radius: 5px; border: none; margin: 5px; }
+        #start { background: #007bff; color: white; }
+        #stop { background: #dc3545; color: white; }
+        #whatsapp { background: #25D366; color: white; display: none; text-decoration: none; padding: 12px; border-radius: 5px; }
+        #errorMsg { color: red; font-weight: bold; margin-top: 10px; }
+        #status { color: #555; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>1. Record Your Question</h1>
+    <video id="preview" autoplay muted playsinline></video>
+    
+    <div class="controls">
+        <button id="start" onclick="startRecording()">Start Recording</button>
+        <button id="stop" onclick="stopRecording()" disabled>Stop & Upload</button>
+    </div>
+
+    <div id="status">Ready</div>
+    <div id="errorMsg"></div>
+    <br>
+    <a id="whatsapp" href="#" target="_blank">Send to Commentators via WhatsApp</a>
+
+    <script>
+        // --- CONFIGURATION ---
+        const CLOUD_NAME = "YOUR_CLOUD_NAME"; // Change this!
+        const UPLOAD_PRESET = "podcast_preset"; // Change this!
+
+        let mediaRecorder;
+        let recordedChunks = [];
+
+        async function startRecording() {
+            document.getElementById('errorMsg').innerText = "";
+            recordedChunks = []; 
+            
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                document.getElementById('preview').srcObject = stream;
+                
+                // Set mimeType to something widely supported
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8,opus' });
+                
+                mediaRecorder.ondataavailable = e => {
+                    if (e.data.size > 0) recordedChunks.push(e.data);
+                };
+                
+                mediaRecorder.onstop = uploadToCloudinary;
+                
+                mediaRecorder.start();
+                document.getElementById('status').innerText = "Recording...";
+                document.getElementById('start').disabled = true;
+                document.getElementById('stop').disabled = false;
+            } catch (err) {
+                document.getElementById('errorMsg').innerText = "Error: " + err.message + ". Make sure you are using HTTPS and have allowed camera access.";
+                console.error(err);
+            }
+        }
+
+        function stopRecording() {
+            mediaRecorder.stop();
+            document.getElementById('preview').srcObject.getTracks().forEach(t => t.stop());
+            document.getElementById('status').innerText = "Uploading... please wait.";
+            document.getElementById('stop').disabled = true;
+        }
+
+        async function uploadToCloudinary() {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const formData = new FormData();
+            formData.append('file', blob);
+            formData.append('upload_preset', UPLOAD_PRESET);
+
+            try {
+                const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`, {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                
+                if(data.secure_url) {
+                    document.getElementById('status').innerText = "Upload Complete!";
+                    generateWhatsAppLink(data.secure_url);
+                } else {
+                    document.getElementById('errorMsg').innerText = "Cloudinary Error: " + data.error.message;
+                }
+            } catch (err) {
+                document.getElementById('errorMsg').innerText = "Network Error: " + err.message;
+            }
+        }
+
+        function generateWhatsAppLink(videoUrl) {
+            // Path to your reply.html hosted online
+            const replyPageUrl = window.location.href.replace('host.html', 'reply.html');
+            const finalUrl = `${replyPageUrl}?hostVideo=${encodeURIComponent(videoUrl)}`;
+            const waText = encodeURIComponent("Hey! Watch my question and record your reply here: " + finalUrl);
+            
+            const waBtn = document.getElementById('whatsapp');
+            waBtn.href = `https://wa.me/?text=${waText}`;
+            waBtn.style.display = "inline-block";
+        }
+    </script>
+</body>
+</html>
