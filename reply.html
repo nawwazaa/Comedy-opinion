@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Commentator: Reply</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 15px; background: #fff; }
+        video { width: 100%; border-radius: 10px; margin-bottom: 20px; background: #000;}
+        .reply-box { border: 2px dashed #ccc; padding: 20px; border-radius: 10px; }
+        #uploadBtn { background: #007bff; color: white; padding: 15px; width: 100%; border: none; border-radius: 5px; font-weight: bold; margin-top: 10px;}
+    </style>
+</head>
+<body>
+    <h3>Host's Question:</h3>
+    <video id="hostVideoPlayer" controls></video>
+
+    <div class="reply-box">
+        <h3>Record Your Reply:</h3>
+        <!-- capture="user" triggers the mobile camera directly -->
+        <input type="file" id="replyFile" accept="video/*" capture="user">
+        <button id="uploadBtn" onclick="uploadReply()">Upload & Send Reply</button>
+    </div>
+
+    <div id="status"></div>
+
+    <script>
+        const CLOUD_NAME = "YOUR_CLOUD_NAME"; 
+        const UPLOAD_PRESET = "podcast_preset";
+
+        // 1. Get Host Video from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const hostVideoUrl = urlParams.get('hostVideo');
+        if (hostVideoUrl) {
+            document.getElementById('hostVideoPlayer').src = hostVideoUrl;
+        }
+
+        async function uploadReply() {
+            const fileInput = document.getElementById('replyFile');
+            if (fileInput.files.length === 0) return alert("Record a video first!");
+
+            const status = document.getElementById('status');
+            status.innerText = "Sending reply to host...";
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('upload_preset', UPLOAD_PRESET);
+            // Add a tag so you can find all replies in Cloudinary easily
+            formData.append('tags', 'podcast_reply'); 
+
+            const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+
+            if(data.secure_url) {
+                status.innerHTML = "Done! Reply sent. <br> You can close this window.";
+                console.log("Host can find this file at:", data.secure_url);
+            }
+        }
+    </script>
+</body>
+</html>
